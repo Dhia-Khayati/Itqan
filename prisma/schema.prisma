@@ -1,0 +1,197 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+# Postgres — your database connection
+DATABASE_URL="postgresql://neondb_owner:npg_AUCRl5KIx4oZ@ep-cool-firefly-bc4hdgxr.c-16.us-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
+DATABASE_URL_POOLED="postgresql://neondb_owner:npg_AUCRl5KIx4oZ@ep-cool-firefly-bc4hdgxr-pooler.c-16.us-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
+
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  role         String   @default("CLIENT") // CLIENT, PRO, ADMIN
+  fullName     String
+  phone        String   @unique
+  email        String?  @unique
+  passwordHash String
+  avatarUrl    String?
+  city         String   @default("Tunis")
+  address      String?
+  lat          Float?
+  lng          Float?
+  language     String   @default("fr") // fr, ar, en
+  otpCode      String?
+  otpExpiresAt DateTime?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  proProfile    ProfessionalProfile?
+  quoteRequests QuoteRequest[]       @relation("ClientRequests")
+  clientBookings Booking[]           @relation("ClientBookings")
+  sentMessages  Message[]            @relation("SentMessages")
+  reviewsGiven  Review[]             @relation("ClientReviews")
+  notifications Notification[]
+}
+
+model Category {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  nameFr      String
+  nameAr      String
+  nameEn      String
+  icon        String
+  description String?
+  isPopular   Boolean  @default(false)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  pros          ProfessionalProfile[]
+  quoteRequests QuoteRequest[]
+}
+
+model ProfessionalProfile {
+  id                  String   @id @default(cuid())
+  userId              String   @unique
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  primaryCategoryId   String
+  primaryCategory     Category @relation(fields: [primaryCategoryId], references: [id])
+  secondaryCategories String   @default("[]") // JSON array of category slugs
+  bio                 String
+  experienceYears     Int      @default(1)
+  skills              String   @default("[]") // JSON array of skill strings
+  portfolioPhotos     String   @default("[]") // JSON array of image URLs
+  indicativeRateMin   Float    @default(30)
+  indicativeRateMax   Float    @default(120)
+  serviceZone         String   @default("Grand Tunis")
+  serviceRadiusKm     Float    @default(25)
+  responseTimeLabel   String   @default("Réponse rapide (~15 min)")
+  isAvailable         Boolean  @default(true)
+  verificationStatus  String   @default("PENDING") // PENDING, VERIFIED, REJECTED
+  idDocumentUrl       String?
+  proDocumentUrl      String?
+  ratingAvg           Float    @default(0)
+  reviewCount         Int      @default(0)
+  isPremium           Boolean  @default(false)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  quotes      Quote[]
+  proBookings Booking[] @relation("ProBookings")
+  reviews     Review[]  @relation("ProReviews")
+}
+
+model QuoteRequest {
+  id            String   @id @default(cuid())
+  clientId      String
+  client        User     @relation("ClientRequests", fields: [clientId], references: [id])
+  categoryId    String
+  category      Category @relation(fields: [categoryId], references: [id])
+  targetProId   String?  // Optional direct quote request to a specific pro
+  title         String
+  description   String
+  photos        String   @default("[]") // JSON array
+  address       String
+  city          String
+  lat           Float?
+  lng           Float?
+  preferredDate String
+  preferredSlot String   @default("Matin (08h-12h)")
+  status        String   @default("REQUEST_SENT") // REQUEST_SENT, AWAITING_QUOTES, QUOTE_RECEIVED, QUOTE_ACCEPTED, CANCELLED
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  quotes   Quote[]
+  booking  Booking?
+  messages Message[]
+}
+
+model Quote {
+  id              String              @id @default(cuid())
+  quoteRequestId  String
+  quoteRequest    QuoteRequest        @relation(fields: [quoteRequestId], references: [id], onDelete: Cascade)
+  proId           String
+  pro             ProfessionalProfile @relation(fields: [proId], references: [id])
+  priceTnd        Float
+  estimatedDelay  String
+  message         String
+  status          String              @default("PENDING") // PENDING, ACCEPTED, REJECTED
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+}
+
+model Booking {
+  id             String              @id @default(cuid())
+  quoteRequestId String              @unique
+  quoteRequest   QuoteRequest        @relation(fields: [quoteRequestId], references: [id])
+  clientId       String
+  client         User                @relation("ClientBookings", fields: [clientId], references: [id])
+  proId          String
+  pro            ProfessionalProfile @relation("ProBookings", fields: [proId], references: [id])
+  agreedPriceTnd Float
+  scheduledDate  String
+  status         String              @default("QUOTE_ACCEPTED")
+  // 8 statuses: REQUEST_SENT, AWAITING_QUOTES, QUOTE_RECEIVED, QUOTE_ACCEPTED, APPOINTMENT_CONFIRMED, IN_PROGRESS, COMPLETED, CANCELLED
+  paymentMethod  String              @default("CASH") // CASH, ELECTRONIC_PENDING
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  review       Review?
+  transaction  Transaction?
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  quoteRequestId String
+  quoteRequest   QuoteRequest @relation(fields: [quoteRequestId], references: [id], onDelete: Cascade)
+  senderId       String
+  sender         User         @relation("SentMessages", fields: [senderId], references: [id])
+  content        String
+  photoUrl       String?
+  isRead         Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+}
+
+model Review {
+  id        String              @id @default(cuid())
+  bookingId String              @unique
+  booking   Booking             @relation(fields: [bookingId], references: [id])
+  clientId  String
+  client    User                @relation("ClientReviews", fields: [clientId], references: [id])
+  proId     String
+  pro       ProfessionalProfile @relation("ProReviews", fields: [proId], references: [id])
+  rating    Int
+  comment   String
+  photoUrl  String?
+  isFlagged Boolean             @default(false)
+  createdAt DateTime            @default(now())
+}
+
+model Transaction {
+  id             String   @id @default(cuid())
+  bookingId      String   @unique
+  booking        Booking  @relation(fields: [bookingId], references: [id])
+  amountTnd      Float
+  commissionTnd  Float
+  netProTnd      Float
+  method         String   @default("CASH")
+  status         String   @default("PENDING") // PENDING, PAID, CANCELLED
+  receiptNumber  String   @unique
+  createdAt      DateTime @default(now())
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  body      String
+  type      String   @default("INFO") // QUOTE_NEW, QUOTE_ACCEPTED, STATUS_CHANGE, MESSAGE, VERIFICATION
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
