@@ -2,13 +2,8 @@ generator client {
   provider = "prisma-client-js"
 }
 
-# Postgres — your database connection
-DATABASE_URL="postgresql://neondb_owner:npg_AUCRl5KIx4oZ@ep-cool-firefly-bc4hdgxr.c-16.us-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
-DATABASE_URL_POOLED="postgresql://neondb_owner:npg_AUCRl5KIx4oZ@ep-cool-firefly-bc4hdgxr-pooler.c-16.us-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
-
-
 datasource db {
-  provider = "postgresql"
+  provider = "sqlite"
   url      = env("DATABASE_URL")
 }
 
@@ -81,9 +76,26 @@ model ProfessionalProfile {
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
-  quotes      Quote[]
-  proBookings Booking[] @relation("ProBookings")
-  reviews     Review[]  @relation("ProReviews")
+  quotes        Quote[]
+  proBookings   Booking[]      @relation("ProBookings")
+  reviews       Review[]       @relation("ProReviews")
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id              String              @id @default(cuid())
+  proId           String
+  pro             ProfessionalProfile @relation(fields: [proId], references: [id], onDelete: Cascade)
+  planName        String              @default("Abonnement Annuel ITQAN")
+  amountTnd       Float               @default(120)
+  paymentMethod   String              // D17, MANDAT_MINUTE, VIREMENT_BANCAIRE, FLOUSSI, AUTRE
+  receiptImageUrl String
+  referenceNote   String?
+  status          String              @default("PENDING") // PENDING, ACTIVE, REJECTED, SUSPENDED, EXPIRED
+  startsAt        DateTime?
+  expiresAt       DateTime?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
 }
 
 model QuoteRequest {

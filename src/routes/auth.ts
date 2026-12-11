@@ -140,6 +140,10 @@ router.post('/login', async (req, res) => {
       res.status(401).json({ error: 'Identifiant ou mot de passe incorrect.' });
       return;
     }
+    if (!user.isActive) {
+      res.status(403).json({ error: 'Votre compte a été suspendu par l’administrateur.' });
+      return;
+    }
 
     const token = signToken({ userId: user.id, role: user.role });
     res.json({

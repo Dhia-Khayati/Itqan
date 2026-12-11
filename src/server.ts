@@ -16,6 +16,7 @@ import messageRoutes from './routes/messages';
 import adminRoutes from './routes/admin';
 import notificationRoutes from './routes/notifications';
 import uploadRoutes from './routes/upload';
+import subscriptionRoutes from './routes/subscriptions';
 
 export const app = express();
 
@@ -43,6 +44,7 @@ app.use('/api/messages', messageRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/upload', uploadRoutes);
+app.use('/api/subscriptions', subscriptionRoutes);
 
 const PORT = process.env.PORT || 4000;
 

@@ -224,6 +224,20 @@ async function main() {
     });
     if (user.proProfile) {
       createdPros[p.fullName] = user.proProfile.id;
+      const existingSub = await prisma.subscription.findFirst({ where: { proId: user.proProfile.id } });
+      if (!existingSub && p.verificationStatus === 'VERIFIED') {
+        await prisma.subscription.create({
+          data: {
+            proId: user.proProfile.id,
+            paymentMethod: 'D17',
+            amountTnd: 120,
+            receiptImageUrl: 'seed-receipt.jpg',
+            status: 'ACTIVE',
+            startsAt: new Date(),
+            expiresAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
+          },
+        });
+      }
     }
   }
 

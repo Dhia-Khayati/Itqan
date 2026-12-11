@@ -71,6 +71,34 @@ router.post('/:quoteRequestId', requireAuth, async (req: AuthRequest, res) => {
 
     getIO()?.to(`request:${req.params.quoteRequestId}`).emit('message:new', message);
 
+    // Notify the other participant(s) in real time
+    const qr = await prisma.quoteRequest.findUnique({
+      where: { id: String(req.params.quoteRequestId) },
+      include: {
+        booking: { include: { pro: { select: { userId: true } } } },
+        quotes: { include: { pro: { select: { userId: true } } } },
+      },
+    });
+    if (qr) {
+      const recipientIds = new Set<string>();
+      recipientIds.add(qr.clientId);
+      if (qr.booking?.pro?.userId) recipientIds.add(qr.booking.pro.userId);
+      qr.quotes.forEach((q) => recipientIds.add(q.pro.userId));
+      recipientIds.delete(req.user!.userId);
+
+      for (const recipientId of recipientIds) {
+        const notif = await prisma.notification.create({
+          data: {
+            userId: recipientId,
+            title: `Message de ${message.sender.fullName}`,
+            body: content.slice(0, 120),
+            type: 'MESSAGE',
+          },
+        });
+        getIO()?.to(`user:${recipientId}`).emit('notification:new', notif);
+      }
+    }
+
     res.status(201).json({ message });
   } catch (err: any) {
     res.status(400).json({ error: err?.message || 'Erreur lors de l’envoi du message' });

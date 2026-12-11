@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
+import { prisma } from '../lib/prisma';
 
 export interface AuthPayload {
   userId: string;
@@ -16,7 +17,7 @@ export function signToken(payload: AuthPayload): string {
   return jwt.sign(payload, JWT_SECRET, { expiresIn: '30d' });
 }
 
-export function requireAuth(req: AuthRequest, res: Response, next: NextFunction): void {
+export async function requireAuth(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
   const header = req.headers.authorization;
   if (!header || !header.startsWith('Bearer ')) {
     res.status(401).json({ error: 'Authentification requise' });
@@ -26,6 +27,14 @@ export function requireAuth(req: AuthRequest, res: Response, next: NextFunction)
   try {
     const token = header.slice(7);
     const decoded = jwt.verify(token, JWT_SECRET) as AuthPayload;
+    const dbUser = await prisma.user.findUnique({
+      where: { id: decoded.userId },
+      select: { isActive: true },
+    });
+    if (!dbUser || !dbUser.isActive) {
+      res.status(403).json({ error: 'Votre compte est suspendu par l’administrateur.' });
+      return;
+    }
     req.user = decoded;
     next();
   } catch {

@@ -44,10 +44,18 @@ router.post('/requests', requireAuth, async (req: AuthRequest, res) => {
     });
 
     // Notify matching verified/available professionals
+    const now = new Date();
     const matchingPros = await prisma.professionalProfile.findMany({
       where: data.targetProId
-        ? { id: data.targetProId }
-        : { primaryCategoryId: data.categoryId, isAvailable: true },
+        ? {
+            id: data.targetProId,
+            subscriptions: { some: { status: 'ACTIVE', expiresAt: { gt: now } } },
+          }
+        : {
+            primaryCategoryId: data.categoryId,
+            isAvailable: true,
+            subscriptions: { some: { status: 'ACTIVE', expiresAt: { gt: now } } },
+          },
       select: { userId: true },
     });
 
@@ -118,6 +126,14 @@ router.post('/requests/:id/offers', requireAuth, requireRole('PRO'), async (req:
     });
     if (!pro) {
       res.status(404).json({ error: 'Profil professionnel requis' });
+      return;
+    }
+
+    const activeSub = await prisma.subscription.findFirst({
+      where: { proId: pro.id, status: 'ACTIVE', expiresAt: { gt: new Date() } },
+    });
+    if (!activeSub) {
+      res.status(403).json({ error: 'Abonnement annuel actif requis pour envoyer un devis.' });
       return;
     }
 

@@ -111,15 +111,29 @@ router.get('/me/dashboard', requireAuth, requireRole('PRO'), async (req: AuthReq
     return;
   }
 
+  const activeSub = await prisma.subscription.findFirst({
+    where: {
+      proId: pro.id,
+      status: 'ACTIVE',
+      expiresAt: { gt: new Date() },
+    },
+  });
+  const hasActiveSubscription = Boolean(activeSub);
+
   const [openRequests, myQuotes, bookings, transactions] = await Promise.all([
-    prisma.quoteRequest.findMany({
-      where: {
-        status: { in: ['REQUEST_SENT', 'AWAITING_QUOTES', 'QUOTE_RECEIVED'] },
-        OR: [{ categoryId: pro.primaryCategoryId }, { targetProId: pro.id }],
-      },
-      include: { client: { select: { fullName: true, city: true } }, category: true },
-      orderBy: { createdAt: 'desc' },
-    }),
+    hasActiveSubscription
+      ? prisma.quoteRequest.findMany({
+          where: {
+            status: { in: ['REQUEST_SENT', 'AWAITING_QUOTES', 'QUOTE_RECEIVED'] },
+            OR: [
+              { targetProId: pro.id },
+              { targetProId: null, categoryId: pro.primaryCategoryId },
+            ],
+          },
+          include: { client: { select: { fullName: true, city: true } }, category: true },
+          orderBy: { createdAt: 'desc' },
+        })
+      : Promise.resolve([]),
     prisma.quote.findMany({
       where: { proId: pro.id },
       include: { quoteRequest: { include: { client: { select: { fullName: true } }, category: true } } },
@@ -141,6 +155,7 @@ router.get('/me/dashboard', requireAuth, requireRole('PRO'), async (req: AuthReq
   const totalRevenueTnd = transactions.reduce((sum, t) => sum + t.netProTnd, 0);
 
   res.json({
+    hasActiveSubscription,
     profile: {
       ...pro,
       skills: JSON.parse(pro.skills || '[]'),
@@ -166,6 +181,38 @@ router.patch('/me/availability', requireAuth, requireRole('PRO'), async (req: Au
     data: { isAvailable: Boolean(isAvailable) },
   });
   res.json({ isAvailable: updated.isAvailable });
+});
+
+router.patch('/me/document', requireAuth, requireRole('PRO'), async (req: AuthRequest, res) => {
+  const { idDocumentUrl, proDocumentUrl } = req.body;
+  const updated = await prisma.professionalProfile.update({
+    where: { userId: req.user!.userId },
+    data: {
+      ...(idDocumentUrl ? { idDocumentUrl: String(idDocumentUrl) } : {}),
+      ...(proDocumentUrl ? { proDocumentUrl: String(proDocumentUrl) } : {}),
+    },
+  });
+  res.json({ professional: updated });
+});
+
+router.patch('/me/portfolio', requireAuth, requireRole('PRO'), async (req: AuthRequest, res) => {
+  const { photoUrl } = req.body;
+  if (!photoUrl) {
+    res.status(400).json({ error: 'photoUrl requis' });
+    return;
+  }
+  const pro = await prisma.professionalProfile.findUnique({ where: { userId: req.user!.userId } });
+  if (!pro) {
+    res.status(404).json({ error: 'Profil introuvable' });
+    return;
+  }
+  const current: string[] = JSON.parse(pro.portfolioPhotos || '[]');
+  const next = [...current, String(photoUrl)].slice(-10);
+  const updated = await prisma.professionalProfile.update({
+    where: { id: pro.id },
+    data: { portfolioPhotos: JSON.stringify(next) },
+  });
+  res.json({ portfolioPhotos: JSON.parse(updated.portfolioPhotos) });
 });
 
 // Public detailed professional profile
