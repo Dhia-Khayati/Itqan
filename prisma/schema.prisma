@@ -2,13 +2,8 @@ generator client {
   provider = "prisma-client-js"
 }
 
-# Postgres — your database connection
-DATABASE_URL="postgresql://neondb_owner:npg_AUCRl5KIx4oZ@ep-cool-firefly-bc4hdgxr.c-16.us-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
-DATABASE_URL_POOLED="postgresql://neondb_owner:npg_AUCRl5KIx4oZ@ep-cool-firefly-bc4hdgxr-pooler.c-16.us-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
-
-
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
