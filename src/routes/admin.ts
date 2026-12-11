@@ -271,4 +271,75 @@ router.patch('/reviews/:id/flag', async (req, res) => {
   res.json({ review });
 });
 
+router.get('/subscriptions', async (_req, res) => {
+  const subscriptions = await prisma.subscription.findMany({
+    include: {
+      pro: {
+        include: {
+          user: { select: { id: true, fullName: true, phone: true, city: true } },
+          primaryCategory: true,
+        },
+      },
+    },
+    orderBy: { createdAt: 'desc' },
+  });
+  res.json({ subscriptions });
+});
+
+router.patch('/subscriptions/:id', async (req, res) => {
+  const { status, renewYears } = z
+    .object({
+      status: z.enum(['ACTIVE', 'REJECTED', 'SUSPENDED', 'EXPIRED', 'PENDING']),
+      renewYears: z.number().int().min(1).max(5).optional(),
+    })
+    .parse(req.body);
+
+  const existing = await prisma.subscription.findUnique({
+    where: { id: String(req.params.id) },
+    include: { pro: true },
+  });
+  if (!existing) {
+    res.status(404).json({ error: 'Abonnement introuvable' });
+    return;
+  }
+
+  const now = new Date();
+  let startsAt = existing.startsAt;
+  let expiresAt = existing.expiresAt;
+
+  if (status === 'ACTIVE') {
+    const years = renewYears || 1;
+    const base = existing.expiresAt && existing.expiresAt > now ? existing.expiresAt : now;
+    startsAt = existing.startsAt || now;
+    expiresAt = new Date(base.getTime() + years * 365 * 24 * 60 * 60 * 1000);
+  }
+
+  const subscription = await prisma.subscription.update({
+    where: { id: existing.id },
+    data: { status, startsAt, expiresAt },
+  });
+
+  if (status === 'ACTIVE') {
+    await prisma.professionalProfile.update({
+      where: { id: existing.proId },
+      data: { isAvailable: true },
+    });
+  }
+
+  const notification = await prisma.notification.create({
+    data: {
+      userId: existing.pro.userId,
+      title: status === 'ACTIVE' ? 'Abonnement activé !' : 'Mise à jour de votre abonnement',
+      body:
+        status === 'ACTIVE'
+          ? `Votre abonnement annuel ITQAN est actif jusqu’au ${expiresAt?.toISOString().slice(0, 10)}.`
+          : `Statut de votre abonnement : ${status}`,
+      type: 'VERIFICATION',
+    },
+  });
+  getIO()?.to(`user:${existing.pro.userId}`).emit('notification:new', notification);
+
+  res.json({ subscription });
+});
+
 export default router;

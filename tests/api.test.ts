@@ -30,6 +30,18 @@ test('GET /api/health returns OK', async () => {
   assert.equal(data.status, 'OK');
 });
 
+test('Admin subscription routes are registered and require authentication', async () => {
+  const listRes = await fetch(`${baseUrl}/api/admin/subscriptions`);
+  assert.equal(listRes.status, 401);
+
+  const updateRes = await fetch(`${baseUrl}/api/admin/subscriptions/test-id`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: 'ACTIVE' }),
+  });
+  assert.equal(updateRes.status, 401);
+});
+
 test('GET /api/categories returns 12 categories', async () => {
   const res = await fetch(`${baseUrl}/api/categories`);
   assert.equal(res.status, 200);
